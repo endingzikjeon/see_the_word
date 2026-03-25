@@ -7,6 +7,7 @@ import { Label } from './ui/label';
 import { Card } from './ui/card';
 import { useMeetingStore } from '../stores/meetingStore';
 import { toast } from 'sonner';
+import { authApi } from '../lib/api';
 
 interface LoginPageProps {
   onSwitchToSignUp: () => void;
@@ -15,28 +16,34 @@ interface LoginPageProps {
 export function LoginPage({ onSwitchToSignUp }: LoginPageProps) {
   const { setUser } = useMeetingStore();
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (email) {
-      // 로컬스토리지에서 사용자 찾기
-      const users = JSON.parse(localStorage.getItem('users') || '[]');
-      const user = users.find((u: any) => u.email === email);
-      
-      if (user) {
-        setUser(user);
-      } else {
-        toast.error('등록되지 않은 이메일입니다. 회원가입을 진행해주세요.');
-      }
+    setLoading(true);
+    try {
+      const res = await authApi.login({ email, password });
+      localStorage.setItem('token', res.access_token);
+      setUser({ name: res.user.name, email: res.user.email, organization: res.user.organization });
+    } catch (err: any) {
+      toast.error(err.message ?? '로그인 실패');
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleDemoLogin = () => {
-    setUser({
-      name: '김접근',
-      email: 'demo@accessible.kr',
-      organization: '접근성연구소',
-    });
+  const handleDemoLogin = async () => {
+    setLoading(true);
+    try {
+      const res = await authApi.login({ email: 'demo@accessible.kr', password: 'demo1234' });
+      localStorage.setItem('token', res.access_token);
+      setUser({ name: res.user.name, email: res.user.email, organization: res.user.organization });
+    } catch {
+      toast.error('데모 계정이 없습니다. 먼저 회원가입 해주세요.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -47,7 +54,6 @@ export function LoginPage({ onSwitchToSignUp }: LoginPageProps) {
         className="w-full max-w-md"
       >
         <Card className="p-8 shadow-xl">
-          {/* Logo and Title */}
           <div className="text-center mb-8">
             <motion.div
               initial={{ scale: 0 }}
@@ -63,7 +69,6 @@ export function LoginPage({ onSwitchToSignUp }: LoginPageProps) {
             </p>
           </div>
 
-          {/* Login Form */}
           <form onSubmit={handleSubmit} className="space-y-4 mb-6">
             <div className="space-y-2">
               <Label htmlFor="email" className="flex items-center gap-2">
@@ -80,13 +85,26 @@ export function LoginPage({ onSwitchToSignUp }: LoginPageProps) {
               />
             </div>
 
-            <Button type="submit" className="w-full" size="lg">
+            <div className="space-y-2">
+              <Label htmlFor="password" className="flex items-center gap-2">
+                비밀번호
+              </Label>
+              <Input
+                id="password"
+                type="password"
+                placeholder="비밀번호 입력"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            </div>
+
+            <Button type="submit" className="w-full" size="lg" disabled={loading}>
               <LogIn className="w-4 h-4 mr-2" />
-              로그인
+              {loading ? '로그인 중...' : '로그인'}
             </Button>
           </form>
 
-          {/* Sign Up Link */}
           <div className="text-center mb-6">
             <p className="text-sm text-muted-foreground">
               계정이 없으신가요?{' '}
@@ -100,7 +118,6 @@ export function LoginPage({ onSwitchToSignUp }: LoginPageProps) {
             </p>
           </div>
 
-          {/* Demo Login */}
           <div className="relative">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t border-border" />
@@ -115,19 +132,12 @@ export function LoginPage({ onSwitchToSignUp }: LoginPageProps) {
             variant="outline"
             className="w-full mt-6"
             onClick={handleDemoLogin}
+            disabled={loading}
           >
             데모 계정으로 체험하기
           </Button>
-
-          {/* Info */}
-          <div className="mt-6 p-4 bg-muted/50 rounded-lg">
-            <p className="text-xs text-muted-foreground text-center">
-              💡 데모 계정으로 빠르게 체험하거나, 회원가입 후 나만의 회의록을 관리하세요.
-            </p>
-          </div>
         </Card>
 
-        {/* Footer */}
         <p className="text-center text-xs text-muted-foreground mt-6">
           접근성 친화적 UI · 실시간 화자 구분 · 회의록 자동 생성
         </p>

@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { useMeetingStore, MeetingRecord } from '../stores/meetingStore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from './ui/card';
 import { Button } from './ui/button';
 import { ScrollArea } from './ui/scroll-area';
-import { Calendar, Clock, Users, FileText, Trash2, ArrowLeft, Download, Plus } from 'lucide-react';
+import { Calendar, Clock, Users, FileText, Trash2, ArrowLeft, Download, Plus, Sparkles } from 'lucide-react';
+import { toast } from 'sonner';
 
 export function MeetingHistoryPage() {
   const { history, selectedRecord, selectRecord, deleteRecord, resetAndStartMeeting } = useMeetingStore();
@@ -36,13 +38,13 @@ export function MeetingHistoryPage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 pb-10">
             {history.map((record) => (
-              <MeetingRecordCard 
-                key={record.id} 
-                record={record} 
+              <MeetingRecordCard
+                key={record.id}
+                record={record}
                 onClick={() => selectRecord(record)}
                 onDelete={(e) => {
                   e.stopPropagation();
-                  if(confirm('정말 이 회의 기록을 삭제하시겠습니까?')) deleteRecord(record.id);
+                  if (confirm('정말 이 회의 기록을 삭제하시겠습니까?')) deleteRecord(record.id);
                 }}
               />
             ))}
@@ -53,19 +55,17 @@ export function MeetingHistoryPage() {
   );
 }
 
-function MeetingRecordCard({ record, onClick, onDelete }: { record: MeetingRecord, onClick: () => void, onDelete: (e: React.MouseEvent) => void }) {
-  const dateStr = new Date(record.date).toLocaleDateString('ko-KR', { 
-    year: 'numeric', 
-    month: 'long', 
-    day: 'numeric',
-    weekday: 'short'
+function MeetingRecordCard({ record, onClick, onDelete }: {
+  record: MeetingRecord;
+  onClick: () => void;
+  onDelete: (e: React.MouseEvent) => void;
+}) {
+  const dateStr = new Date(record.date).toLocaleDateString('ko-KR', {
+    year: 'numeric', month: 'long', day: 'numeric', weekday: 'short',
   });
-  
   const timeStr = new Date(record.date).toLocaleTimeString('ko-KR', {
-    hour: '2-digit',
-    minute: '2-digit'
+    hour: '2-digit', minute: '2-digit',
   });
-
   const durationStr = `${Math.floor(record.duration / 60)}분 ${record.duration % 60}초`;
 
   return (
@@ -76,9 +76,9 @@ function MeetingRecordCard({ record, onClick, onDelete }: { record: MeetingRecor
             <Calendar className="w-3 h-3 mr-1" />
             {dateStr}
           </div>
-          <Button 
-            variant="ghost" 
-            size="icon" 
+          <Button
+            variant="ghost"
+            size="icon"
             className="h-8 w-8 text-gray-400 hover:text-red-500 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-opacity"
             onClick={onDelete}
           >
@@ -105,37 +105,50 @@ function MeetingRecordCard({ record, onClick, onDelete }: { record: MeetingRecor
       <CardFooter className="pt-2 border-t bg-gray-50/50">
         <div className="w-full flex items-center justify-between text-xs text-gray-500">
           <span>{record.memos.length > 0 ? `메모 ${record.memos.length}개` : '메모 없음'}</span>
-          <span className="text-blue-600 font-medium group-hover:underline">상세보기 &rarr;</span>
+          <span className="text-blue-600 font-medium group-hover:underline">상세보기 →</span>
         </div>
       </CardFooter>
     </Card>
   );
 }
 
-function MeetingDetail({ record, onBack }: { record: MeetingRecord, onBack: () => void }) {
+function MeetingDetail({ record, onBack }: { record: MeetingRecord; onBack: () => void }) {
+  const { generateSummary } = useMeetingStore();
+  const [summary, setSummary] = useState<string | null>(record.summary ?? null);
+  const [loadingSummary, setLoadingSummary] = useState(false);
+
   const dateStr = new Date(record.date).toLocaleString('ko-KR', {
-    dateStyle: 'full',
-    timeStyle: 'short'
+    dateStyle: 'full', timeStyle: 'short',
   });
 
+  const handleGenerateSummary = async () => {
+    setLoadingSummary(true);
+    try {
+      const result = await generateSummary(Number(record.id));
+      setSummary(result);
+      toast.success('AI 회의록이 생성되었습니다!');
+    } catch {
+      toast.error('회의록 생성에 실패했습니다.');
+    } finally {
+      setLoadingSummary(false);
+    }
+  };
+
   const handleDownload = () => {
-    // Re-use export logic logic roughly or simpler version
     let content = `회의록: ${record.title}\n일시: ${dateStr}\n\n`;
     content += `참석자: ${record.speakers.map(s => s.name).join(', ')}\n\n`;
+    if (summary) content += `\nAI 요약:\n${summary}\n\n`;
     content += `내용:\n`;
     record.transcripts.forEach(t => {
       const speaker = record.speakers.find(s => s.id === t.speakerId);
-      const time = new Date(t.timestamp).toLocaleTimeString();
-      content += `[${time}] ${speaker?.name || 'Unknown'}: ${t.text}\n`;
+      content += `[${new Date(t.timestamp).toLocaleTimeString()}] ${speaker?.name || 'Unknown'}: ${t.text}\n`;
     });
-    
     if (record.memos.length > 0) {
       content += `\n\n메모:\n`;
       record.memos.forEach(m => {
         content += `- ${m.content} (${new Date(m.timestamp).toLocaleTimeString()})\n`;
       });
     }
-
     const blob = new Blob([content], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -159,29 +172,47 @@ function MeetingDetail({ record, onBack }: { record: MeetingRecord, onBack: () =
             <p className="text-sm text-gray-500">{dateStr}</p>
           </div>
         </div>
-        <Button variant="outline" onClick={handleDownload}>
-          <Download className="w-4 h-4 mr-2" />
-          다운로드
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            onClick={handleGenerateSummary}
+            disabled={loadingSummary}
+          >
+            <Sparkles className="w-4 h-4 mr-2" />
+            {loadingSummary ? 'AI 생성 중...' : 'AI 회의록'}
+          </Button>
+          <Button variant="outline" onClick={handleDownload}>
+            <Download className="w-4 h-4 mr-2" />
+            다운로드
+          </Button>
+        </div>
       </div>
 
       <div className="flex-1 min-h-0 overflow-hidden flex flex-col lg:flex-row">
-        {/* Main Transcript View */}
         <div className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-muted/30">
           <div className="max-w-3xl mx-auto space-y-6">
+            {/* AI 요약 */}
+            {summary && (
+              <div className="bg-white border border-blue-200 rounded-xl p-6 shadow-sm">
+                <div className="flex items-center gap-2 mb-3 text-blue-600 font-semibold">
+                  <Sparkles className="w-4 h-4" />
+                  AI 회의록 요약
+                </div>
+                <div className="text-sm text-gray-700 whitespace-pre-wrap">{summary}</div>
+              </div>
+            )}
+
             {record.transcripts.length === 0 ? (
               <div className="text-center text-gray-500 py-10">기록된 대화 내용이 없습니다.</div>
             ) : (
               record.transcripts.map((t) => {
                 const speaker = record.speakers.find(s => s.id === t.speakerId);
-                const speakerStyle = {
-                  "--speaker-color": speaker?.color || "#ccc",
-                } as React.CSSProperties;
+                const style = { '--speaker-color': speaker?.color || '#ccc' } as React.CSSProperties;
                 return (
                   <div key={t.id} className="flex gap-4">
-                    <div 
+                    <div
                       className="w-10 h-10 rounded-full flex items-center justify-center text-white shrink-0 font-bold bg-[var(--speaker-color)]"
-                      style={speakerStyle}
+                      style={style}
                     >
                       {speaker?.name.substring(0, 1)}
                     </div>
@@ -192,9 +223,7 @@ function MeetingDetail({ record, onBack }: { record: MeetingRecord, onBack: () =
                           {new Date(t.timestamp).toLocaleTimeString()}
                         </span>
                       </div>
-                      <div className="bg-white p-3 rounded-lg border shadow-sm">
-                        {t.text}
-                      </div>
+                      <div className="bg-white p-3 rounded-lg border shadow-sm">{t.text}</div>
                     </div>
                   </div>
                 );
@@ -203,7 +232,6 @@ function MeetingDetail({ record, onBack }: { record: MeetingRecord, onBack: () =
           </div>
         </div>
 
-        {/* Sidebar for Memos and Stats */}
         <div className="w-full lg:w-80 lg:shrink-0 border-t lg:border-t-0 lg:border-l bg-background flex flex-col min-h-0">
           <div className="p-4 border-b">
             <h3 className="font-semibold mb-2 flex items-center">
@@ -211,21 +239,18 @@ function MeetingDetail({ record, onBack }: { record: MeetingRecord, onBack: () =
               참석자 ({record.speakers.length})
             </h3>
             <div className="flex flex-wrap gap-2">
-              {record.speakers.map((s) => {
-                const style = { "--speaker-color": s.color } as React.CSSProperties;
-                return (
-                  <span
-                    key={s.id}
-                    className="px-2 py-1 rounded text-xs text-white bg-[var(--speaker-color)]"
-                    style={style}
-                  >
-                    {s.name}
-                  </span>
-                );
-              })}
+              {record.speakers.map((s) => (
+                <span
+                  key={s.id}
+                  className="px-2 py-1 rounded text-xs text-white"
+                  style={{ backgroundColor: s.color }}
+                >
+                  {s.name}
+                </span>
+              ))}
             </div>
           </div>
-          
+
           <div className="flex-1 min-h-0 overflow-y-auto p-4">
             <h3 className="font-semibold mb-3 flex items-center">
               <FileText className="w-4 h-4 mr-2" />

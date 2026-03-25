@@ -5,40 +5,36 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Card } from './ui/card';
+import { useMeetingStore } from '../stores/meetingStore';
 import { toast } from 'sonner';
+import { authApi } from '../lib/api';
 
 interface SignUpPageProps {
   onBackToLogin: () => void;
 }
 
 export function SignUpPage({ onBackToLogin }: SignUpPageProps) {
+  const { setUser } = useMeetingStore();
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     organization: '',
+    password: '',
   });
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (formData.name && formData.email && formData.organization) {
-      // 로컬스토리지에서 기존 사용자 목록 가져오기
-      const users = JSON.parse(localStorage.getItem('users') || '[]');
-      
-      // 이메일 중복 확인
-      const existingUser = users.find((u: any) => u.email === formData.email);
-      if (existingUser) {
-        toast.error('이미 등록된 이메일입니다.');
-        return;
-      }
-      
-      // 로컬스토리지에 사용자 정보 저장
-      localStorage.setItem('users', JSON.stringify([...users, formData]));
-      
-      // 성공 메시지 표시 후 로그인 페이지로 이동
-      toast.success('회원가입이 완료되었습니다! 로그인해주세요.');
-      
-      // 로그인 페이지로 이동
-      onBackToLogin();
+    setLoading(true);
+    try {
+      const res = await authApi.signup(formData);
+      localStorage.setItem('token', res.access_token);
+      setUser({ name: res.user.name, email: res.user.email, organization: res.user.organization });
+      toast.success('회원가입이 완료되었습니다!');
+    } catch (err: any) {
+      toast.error(err.message ?? '회원가입 실패');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -50,7 +46,6 @@ export function SignUpPage({ onBackToLogin }: SignUpPageProps) {
         className="w-full max-w-md"
       >
         <Card className="p-8 shadow-xl">
-          {/* Logo and Title */}
           <div className="text-center mb-8">
             <motion.div
               initial={{ scale: 0 }}
@@ -66,7 +61,6 @@ export function SignUpPage({ onBackToLogin }: SignUpPageProps) {
             </p>
           </div>
 
-          {/* Back Button */}
           <Button
             type="button"
             variant="ghost"
@@ -77,7 +71,6 @@ export function SignUpPage({ onBackToLogin }: SignUpPageProps) {
             로그인으로 돌아가기
           </Button>
 
-          {/* Sign Up Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="name" className="flex items-center gap-2">
@@ -124,13 +117,26 @@ export function SignUpPage({ onBackToLogin }: SignUpPageProps) {
               />
             </div>
 
-            <Button type="submit" className="w-full" size="lg">
+            <div className="space-y-2">
+              <Label htmlFor="password" className="flex items-center gap-2">
+                비밀번호
+              </Label>
+              <Input
+                id="password"
+                type="password"
+                placeholder="비밀번호 입력"
+                value={formData.password}
+                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                required
+              />
+            </div>
+
+            <Button type="submit" className="w-full" size="lg" disabled={loading}>
               <UserPlus className="w-4 h-4 mr-2" />
-              회원가입
+              {loading ? '가입 중...' : '회원가입'}
             </Button>
           </form>
 
-          {/* Info */}
           <div className="mt-6 p-4 bg-muted/50 rounded-lg">
             <p className="text-xs text-muted-foreground text-center">
               💡 가입 후 바로 실시간 회의 자막 서비스를 이용하실 수 있습니다.
@@ -138,7 +144,6 @@ export function SignUpPage({ onBackToLogin }: SignUpPageProps) {
           </div>
         </Card>
 
-        {/* Footer */}
         <p className="text-center text-xs text-muted-foreground mt-6">
           접근성 친화적 UI · 실시간 화자 구분 · 회의록 자동 생성
         </p>
